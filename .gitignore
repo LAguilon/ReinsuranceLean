@@ -1,4 +1,8 @@
-.lake/
-*.olean
-*.ilean
-.DS_Store
+/.lake
+
+# OpenClaw agent workspace scaffolding: not part of the library.
+/AGENTS.md
+/BOOTSTRAP.md
+/IDENTITY.md
+/SOUL.md
+/USER.md

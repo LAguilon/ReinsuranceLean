@@ -5,9 +5,9 @@
 
   Design commitments (see README):
 
-  * Currency is `Nat` in the contract's minor unit. No `Float` anywhere in the
-    library, so every downstream obligation is decidable integer arithmetic that
-    `omega` can discharge.
+  * Currency is `Nat` in the contract's minor unit. There is no floating-point
+    arithmetic anywhere in the library, so every downstream obligation is
+    decidable integer arithmetic that `omega` can discharge.
   * Rates, shares and loss ratios are basis points: a `Nat` interpreted as
     "parts per 10,000", so `10000` denotes 100%.
   * Every judgement that is *not* an arithmetic consequence of the contract

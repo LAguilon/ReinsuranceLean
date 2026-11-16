@@ -5,10 +5,30 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
-      - uses: leanprover/lean-action@v1
+      - uses: actions/checkout@v4
+
+      - name: Build with lean-action
+        uses: leanprover/lean-action@v1
+        with:
+          auto-config: true
+          build: true
+          test: false
+          lint: false
+
+      - name: Zero-sorry gate
+        run: |
+          set -euo pipefail
+          if grep -rnE '\b(sorry|admit|native_decide)\b|^[[:space:]]*axiom[[:space:]]' \
+               --include='*.lean' ReinsuranceLean/ ReinsuranceLean.lean; then
+            echo "::error::Found sorry/admit/native_decide/axiom in the library sources."
+            exit 1
+          fi
+          echo "Zero-sorry gate passed."
