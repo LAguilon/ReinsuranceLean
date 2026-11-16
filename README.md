@@ -237,7 +237,7 @@ Add the package to your `lakefile.toml`:
 ```toml
 [[require]]
 name = "ReinsuranceLean"
-git = "https://github.com/REPLACE_WITH_OWNER/ReinsuranceLean"
+git = "https://github.com/LAguilon/ReinsuranceLean"
 rev = "v0.1.0"
 ```
 
