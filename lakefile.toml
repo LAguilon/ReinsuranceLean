@@ -1,0 +1,9 @@
+name = "ReinsuranceLean"
+version = "0.1.0"
+description = "Formally verified reinsurance contract mechanics in Lean 4: excess-of-loss towers, quota shares, hours clauses and their proven invariants."
+keywords = ["reinsurance", "actuarial", "finance", "contracts", "formal-verification"]
+license = "Apache-2.0"
+defaultTargets = ["ReinsuranceLean"]
+
+[[lean_lib]]
+name = "ReinsuranceLean"
