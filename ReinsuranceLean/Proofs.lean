@@ -305,4 +305,112 @@ theorem tower_loss_conservation (layers : List XoLLayer) (st : TreatyState) (los
   dsimp only
   omega
 
+/-! ## Tower aggregate invariants
+
+`xol_aggregate_cap_invariant` covers a single layer. The theorems below close the
+same gap for a whole tower: the shared capacity pool is conserved across any
+sequence of occurrences, and the book-level cession can never exceed the
+ground-up losses that drove it.
+
+These matter because the tower is what `ReinsuranceLean.Examples` actually runs;
+before this section, capacity conservation was only proved one layer at a time.
+-/
+
+/-- `towerStep` consumes exactly the capacity it cedes: what is left plus what
+was paid is the pool it started with. -/
+theorem towerStep_capacity_add_ceded (loss : Nat) (layers : List XoLLayer) (cap : Nat) :
+    (towerStep loss layers cap).capacity + (towerStep loss layers cap).ceded = cap := by
+  induction layers generalizing cap with
+  | nil => simp [towerStep]
+  | cons layer rest ih =>
+    have h := ih (cap - layerCeded layer cap loss)
+    have hc := layerCeded_le_capacity layer cap loss
+    simp only [towerStep]
+    omega
+
+/-- Folding occurrences through a tower preserves the capacity identity: cession
+plus remaining capacity is the pool the fold started with. -/
+theorem tower_fold_preserves_capacity (layers : List XoLLayer) (losses : List Nat)
+    (st : TreatyState) :
+    (losses.foldl (fun s l => (applyOccurrenceToTower layers s l).1) st).totalCededPaid
+        + (losses.foldl (fun s l => (applyOccurrenceToTower layers s l).1) st).remainingAggregate
+      = st.totalCededPaid + st.remainingAggregate := by
+  induction losses generalizing st with
+  | nil => simp
+  | cons hd tl ih =>
+    simp only [List.foldl_cons]
+    rw [ih (applyOccurrenceToTower layers st hd).1]
+    have hstep := towerStep_capacity_add_ceded hd layers st.remainingAggregate
+    dsimp only [applyOccurrenceToTower] at hstep ⊢
+    omega
+
+/-- **Tower capacity invariant.** Over any sequence of ground-up losses, the
+tower's cumulative cession plus the shared capacity still standing equals the
+pool it started with, `Σ limit * (1 + reinstatements)` over the layers. -/
+theorem tower_aggregate_cap_invariant (layers : List XoLLayer) (losses : List Nat) :
+    let finalState :=
+      losses.foldl (fun st l => (applyOccurrenceToTower layers st l).1) (initialStateTower layers)
+    finalState.totalCededPaid + finalState.remainingAggregate
+      = (layers.map aggregateCapacity).sum := by
+  have h := tower_fold_preserves_capacity layers losses (initialStateTower layers)
+  simpa [initialStateTower] using h
+
+/-- A single occurrence never cedes more than its own ground-up loss, for a
+well-formed tower. -/
+theorem tower_occurrence_ceded_le_loss (layers : List XoLLayer) (st : TreatyState)
+    (loss : Nat) (h : TowerDisjoint layers) :
+    (applyOccurrenceToTower layers st loss).1.totalCededPaid ≤ st.totalCededPaid + loss := by
+  have hb : (towerStep loss layers st.remainingAggregate).ceded ≤ loss :=
+    Nat.le_trans (towerStep_ceded_le_of_disjoint loss layers st.remainingAggregate h)
+      (Nat.sub_le loss _)
+  dsimp only [applyOccurrenceToTower]
+  omega
+
+/-- **Tower book bound.** For a well-formed tower, cumulative cession over any
+sequence of occurrences never exceeds the sum of the ground-up losses. -/
+theorem tower_fold_ceded_le_ground_up (layers : List XoLLayer) (losses : List Nat)
+    (st : TreatyState) (h : TowerDisjoint layers) :
+    (losses.foldl (fun s l => (applyOccurrenceToTower layers s l).1) st).totalCededPaid
+      ≤ st.totalCededPaid + losses.sum := by
+  induction losses generalizing st with
+  | nil => simp
+  | cons hd tl ih =>
+    simp only [List.foldl_cons, List.sum_cons]
+    have hstep := ih (applyOccurrenceToTower layers st hd).1
+    have hb := tower_occurrence_ceded_le_loss layers st hd h
+    omega
+
+/-- **Tower book conservation.** For a well-formed tower, cumulative retained plus
+cumulative ceded equals the sum of all ground-up losses. -/
+theorem tower_fold_retained_add_ceded (layers : List XoLLayer) (losses : List Nat)
+    (st : TreatyState) (h : TowerDisjoint layers) :
+    (losses.foldl (fun s l => (applyOccurrenceToTower layers s l).1) st).totalRetainedByCedent
+        + (losses.foldl (fun s l => (applyOccurrenceToTower layers s l).1) st).totalCededPaid
+      = st.totalRetainedByCedent + st.totalCededPaid + losses.sum := by
+  induction losses generalizing st with
+  | nil => simp
+  | cons hd tl ih =>
+    simp only [List.foldl_cons, List.sum_cons]
+    rw [ih (applyOccurrenceToTower layers st hd).1]
+    have hb : (towerStep hd layers st.remainingAggregate).ceded ≤ hd :=
+      Nat.le_trans (towerStep_ceded_le_of_disjoint hd layers st.remainingAggregate h)
+        (Nat.sub_le hd _)
+    dsimp only [applyOccurrenceToTower]
+    omega
+
+/-- A larger ground-up loss never lowers a layer's cession, at fixed capacity.
+This is the monotonicity an underwriter assumes when a loss estimate is revised
+upwards. -/
+theorem layerCeded_mono_loss (layer : XoLLayer) (capacity : Nat) {a b : Nat} (h : a ≤ b) :
+    layerCeded layer capacity a ≤ layerCeded layer capacity b := by
+  unfold layerCeded
+  have h1 : a - layer.retention ≤ b - layer.retention := Nat.sub_le_sub_right h _
+  have h2 : min (a - layer.retention) layer.limit ≤ min (b - layer.retention) layer.limit :=
+    Nat.le_min.mpr
+      ⟨ Nat.le_trans (Nat.min_le_left _ _) h1
+      , Nat.min_le_right _ _ ⟩
+  exact Nat.le_min.mpr
+    ⟨ Nat.le_trans (Nat.min_le_left _ _) h2
+    , Nat.min_le_right _ _ ⟩
+
 end ReinsuranceLean

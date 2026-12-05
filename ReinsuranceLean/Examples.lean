@@ -167,4 +167,26 @@ def demoQuotaShare : QuotaShareTreaty :=
 #eval (OracleAnswer.mk (TreatySubjectivity.occurrenceAggregation [1, 2, 3])
         "Alpha: one occurrence, 72h clause")
 
+/-! ## Numeric checks of the tower invariants
+
+These are kernel-checked, not `#eval` output: if a definition changes and the
+numbers below stop holding, the build fails.
+-/
+
+/-- Tower capacity conservation on the season: 162,000,000 ceded plus 18,000,000
+remaining is exactly the 180,000,000 pool. -/
+example : (finalStateTower propertyCatTower hurricaneSeason).totalCededPaid
+    + (finalStateTower propertyCatTower hurricaneSeason).remainingAggregate = 180_000_000 := by
+  decide
+
+/-- The book bound applied to the season (a theorem application, not a numeric
+coincidence): cession never exceeds the ground-up losses that drove it. -/
+example :
+    ((hurricaneSeason.map LossEvent.groundUpLoss).foldl
+        (fun s l => (applyOccurrenceToTower propertyCatTower s l).1)
+        (initialStateTower propertyCatTower)).totalCededPaid
+      ≤ (initialStateTower propertyCatTower).totalCededPaid
+          + (hurricaneSeason.map LossEvent.groundUpLoss).sum :=
+  tower_fold_ceded_le_ground_up propertyCatTower _ (initialStateTower propertyCatTower) (by decide)
+
 end ReinsuranceLean.Examples
