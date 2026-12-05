@@ -12,7 +12,7 @@ judge.
 ```lean
 import ReinsuranceLean
 
-open ReinsuranceLean
+open ReinsuranceLean ReinsuranceLean.Examples
 
 -- $10,000,000 xs $5,000,000, 2 reinstatements at 100%
 def layer : XoLLayer :=
@@ -25,6 +25,34 @@ def layer : XoLLayer :=
 
 #eval (runLayer layer [7_000_000, 12_000_000, 30_000_000]).totalCededPaid   -- 19000000
 ```
+
+## Quickstart (under a minute)
+
+Requires [elan](https://github.com/leanprover/elan), which installs the pinned
+toolchain on first use. There are no dependencies and no Mathlib.
+
+```console
+$ git clone https://github.com/LAguilon/ReinsuranceLean.git
+$ cd ReinsuranceLean
+$ lake build
+Build completed successfully (8 jobs).
+
+$ lake env lean --stdin <<'EOF'
+import ReinsuranceLean
+
+open ReinsuranceLean ReinsuranceLean.Examples
+
+-- The three-layer Property Cat tower, run over the hurricane season.
+#eval (finalStateTower propertyCatTower hurricaneSeason).totalCededPaid
+#eval (finalStateTower propertyCatTower hurricaneSeason).remainingAggregate
+EOF
+162000000
+18000000
+```
+
+`162000000 + 18000000 = 180000000` is the tower's aggregate capacity, conserved
+by `tower_aggregate_cap_invariant` (and checked numerically by a kernel `example`
+in `ReinsuranceLean/Examples.lean`).
 
 ## Why this exists
 
@@ -85,7 +113,7 @@ the hours-clause aggregator filters on it rather than assuming it.
 | `ReinsuranceLean.Basic` | `applyBps`, `LossEvent`, `TreatySubjectivity`, `OracleAnswer`, `TreatyState` |
 | `ReinsuranceLean.XoL` | `XoLLayer`, `layerCeded`, `reinstatementPremium`, `applyOccurrenceToLayer`, `towerStep` / `applyOccurrenceToTower`, `TowerDisjoint`, hours clause (`windowLoss`, `maxWindowLoss`) |
 | `ReinsuranceLean.QuotaShare` | `QuotaShareTreaty`, `cedeLoss`, `cedePremium`, `cedingCommission`, `slidingScaleCommission`, `thresholdCommission` |
-| `ReinsuranceLean.Proofs` | the verified invariants |
+| `ReinsuranceLean.Proofs` | the verified invariants, layer- and tower-level |
 | `ReinsuranceLean.Examples` | a 3-layer Property Cat tower and worked `#eval` runs |
 
 ### Excess of loss semantics
@@ -112,7 +140,7 @@ above the top of the one below) and `towerDisjointCheck` decides it at runtime.
 
 ## Verified invariants
 
-All four headline theorems, plus the companions, are closed by the kernel. Their
+All five headline theorems, plus the companions, are closed by the kernel. Their
 `#print axioms` output is `[propext, Quot.sound]` or `[propext]` — no `sorryAx`,
 no `Classical.choice`, no custom axioms.
 
@@ -170,12 +198,39 @@ When `cessionBps ≤ 10000`, ceded loss never exceeds the ground-up loss — wit
 without a per-occurrence cap. Companions: `quota_share_loss_conservation`
 (retained + ceded = loss) and `quota_share_premium_bounded`.
 
+### 5. `tower_aggregate_cap_invariant`
+
+```lean
+theorem tower_aggregate_cap_invariant (layers : List XoLLayer) (losses : List Nat) :
+    let finalState :=
+      losses.foldl (fun st l => (applyOccurrenceToTower layers st l).1) (initialStateTower layers)
+    finalState.totalCededPaid + finalState.remainingAggregate
+      = (layers.map aggregateCapacity).sum
+```
+
+The tower-level analogue of Invariant 1. Invariant 1 covers one layer; this one
+covers the object the example actually runs. Across **any** sequence of
+occurrences, the tower's cumulative cession plus the shared capacity still
+standing equals the pool it started with, `Σ limit * (1 + reinstatements)`.
+The inductive engine is `towerStep_capacity_add_ceded` (`capacity + ceded = cap`
+for one step) fed through `tower_fold_preserves_capacity`.
+
+Companions, all for a well-formed (`TowerDisjoint`) tower:
+
+| Theorem | Statement |
+| --- | --- |
+| `tower_fold_ceded_le_ground_up` | cumulative cession never exceeds the sum of ground-up losses |
+| `tower_fold_retained_add_ceded` | cumulative retained + cumulative ceded = sum of ground-up losses |
+| `tower_occurrence_ceded_le_loss` | one occurrence's cession never exceeds that occurrence's loss |
+| `layerCeded_mono_loss` | a larger ground-up loss never lowers the cession at fixed capacity |
+
 ### Tower and commission results
 
 | Theorem | Statement |
 | --- | --- |
 | `towerStep_ceded_le_capacity` | a tower never cedes more than the capacity pool it started with |
 | `towerStep_capacity_le` | a tower never increases the capacity pool |
+| `towerStep_capacity_add_ceded` | one tower step consumes exactly the capacity it cedes |
 | `towerStep_ceded_le_of_disjoint` | for a `TowerDisjoint` tower, cession for one occurrence never exceeds the loss |
 | `tower_loss_conservation` | for a `TowerDisjoint` tower, retained + ceded = ground-up loss |
 | `slidingScaleCommission_monotone` | a better cedent margin never lowers the sliding-scale commission |
@@ -238,7 +293,7 @@ Add the package to your `lakefile.toml`:
 [[require]]
 name = "ReinsuranceLean"
 git = "https://github.com/LAguilon/ReinsuranceLean"
-rev = "v0.1.0"
+rev = "v0.2.0"
 ```
 
 or, for a local checkout:
@@ -272,6 +327,12 @@ particular:
 * `TreatyState` is a running ledger, not a full contract representation: there is
   no premium ledger, no cash-flow timing and no discounting.
 * Nothing here is actuarial, legal or tax advice.
+
+## Roadmap
+
+See [ROADMAP.md](ROADMAP.md) for what is proved today, the design decisions that
+are fixed, and the next increments (per-risk XL with AAD/AAL, stop loss in loss
+space, profit commission, follow-the-fortunes, per-layer reinstatement pools).
 
 ## License
 
